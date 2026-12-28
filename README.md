@@ -1,0 +1,71 @@
+# Irrigation par capteurs et seuils
+
+Sujet 1. Application microservices Spring Boot / Spring Cloud et Angular.
+
+**Filière : À COMPLÉTER. Contrat de personnalisation : À COMPLÉTER.**
+
+## État d'avancement
+
+- [x] Étape 1 : Config Server, Eureka, service Capteurs
+- [ ] Étape 2 : service Irrigation, OpenFeign, seuils avec hystérésis
+- [ ] Étape 3 : RabbitMQ (JSON versionné, idempotence, retry, DLQ)
+- [ ] Étape 4 : Resilience4j et scénario « Capteurs indisponible »
+- [ ] Étape 5 : Gateway et filtre personnalisé
+- [ ] Étape 6 : front-end Angular
+- [ ] Étape 7 : Dockerfiles et docker-compose
+- [ ] Étape 8 : Kubernetes, HPA et déploiement cloud
+
+## Services
+
+| Service | Port | Rôle |
+|---|---|---|
+| config-server | 8888 | Distribue la configuration (dépôt `irrigation-config-repo`) |
+| eureka-server | 8761 | Annuaire des services |
+| capteurs-service | 8081 | Capteurs et mesures (base `capteurs_db`) |
+
+## Lancer en local
+
+Prérequis : JDK 17 ou plus, MySQL démarré. Les dossiers `irrigation` et
+`irrigation-config-repo` doivent être côte à côte.
+
+Un terminal PowerShell par service, dans cet ordre, en attendant « Started ... » à chaque fois :
+
+```powershell
+# 1. config-server : le profil "native" lit le dossier local
+cd config-server
+$env:SPRING_PROFILES_ACTIVE="native"
+.\mvnw.cmd spring-boot:run
+
+# 2. eureka-server
+cd eureka-server
+.\mvnw.cmd spring-boot:run
+
+# 3. capteurs-service
+cd capteurs-service
+$env:CAPTEURS_DB_PASSWORD="votre-mot-de-passe-mysql"
+.\mvnw.cmd spring-boot:run
+```
+
+Au démarrage de config-server, des erreurs de connexion à Eureka sont normales :
+Eureka n'est pas encore lancé et l'enregistrement est réessayé.
+
+Sans le profil `native`, config-server lit le dépôt GitHub indiqué dans son
+`application.properties` (modifiable avec `CONFIG_REPO_URI`).
+
+## Vérifier
+
+- http://localhost:8888/capteurs-service/default : la configuration du service
+- http://localhost:8761 : CONFIG-SERVER et CAPTEURS-SERVICE sont « UP »
+- `requetes.http` : exemples d'appels REST
+
+Tests : `.\mvnw.cmd test` dans chaque service (ni MySQL ni Eureka nécessaires).
+
+## API Capteurs
+
+| Méthode | URL | Rôle |
+|---|---|---|
+| GET, POST | `/api/capteurs` | Lister, créer |
+| GET, PUT, DELETE | `/api/capteurs/{id}` | Lire, modifier, supprimer |
+| POST | `/api/capteurs/{id}/mesures` | Enregistrer une mesure |
+| GET | `/api/capteurs/{id}/mesures` | 50 dernières mesures |
+| GET | `/api/capteurs/{id}/mesures/derniere` | Dernière mesure |

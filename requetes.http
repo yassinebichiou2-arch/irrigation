@@ -1,0 +1,20 @@
+### Creer un capteur
+POST http://localhost:8081/api/capteurs
+Content-Type: application/json
+
+{"type": "HUMIDITE", "localisation": "Parcelle Nord", "etat": "ACTIF", "dateInstallation": "2026-01-15"}
+
+### Envoyer une mesure (remplacer 1 par l'id obtenu)
+POST http://localhost:8081/api/capteurs/1/mesures
+Content-Type: application/json
+
+{"valeur": 27.5}
+
+### Derniere mesure
+GET http://localhost:8081/api/capteurs/1/mesures/derniere
+
+### Mesure impossible : doit repondre 409
+POST http://localhost:8081/api/capteurs/1/mesures
+Content-Type: application/json
+
+{"valeur": 130}
