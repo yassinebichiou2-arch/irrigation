@@ -8,7 +8,7 @@ Sujet 1. Application microservices Spring Boot / Spring Cloud et Angular.
 
 - [x] Étape 1 : Config Server, Eureka, service Capteurs
 - [x] Étape 2 : service Irrigation, OpenFeign, seuils avec hystérésis
-- [ ] Étape 3 : RabbitMQ (JSON versionné, idempotence, retry, DLQ)
+- [x] Étape 3 : RabbitMQ (JSON versionné, idempotence, retry, DLQ)
 - [ ] Étape 4 : Resilience4j et scénario « Capteurs indisponible »
 - [ ] Étape 5 : Gateway et filtre personnalisé
 - [ ] Étape 6 : front-end Angular
@@ -26,11 +26,12 @@ Sujet 1. Application microservices Spring Boot / Spring Cloud et Angular.
 
 ## Lancer en local
 
-Prérequis : JDK 17 ou plus et MySQL démarré, par exemple avec Docker :
+Prérequis : JDK 17 ou plus, MySQL et RabbitMQ démarrés, par exemple avec Docker :
 
 ```powershell
 docker run -d --name mysql-irrigation -p 3306:3306 -e MYSQL_ROOT_PASSWORD=root -v mysql-irrigation-data:/var/lib/mysql mysql:8.4
-# les fois suivantes : docker start mysql-irrigation
+docker run -d --name rabbitmq-irrigation -p 5672:5672 -p 15672:15672 rabbitmq:4-management
+# les fois suivantes : docker start mysql-irrigation rabbitmq-irrigation
 ```
 
  Les dossiers `irrigation` et
@@ -97,6 +98,40 @@ Tests : `.\mvnw.cmd test` dans chaque service (ni MySQL ni Eureka nécessaires).
 
 `irrigation-service` appelle `capteurs-service` avec OpenFeign, par son nom Eureka :
 `GET /api/capteurs/{id}/mesures/derniere`.
+
+## Flux asynchrone
+
+Capteurs publie chaque mesure enregistrée ; Irrigation la consomme et décide automatiquement.
+
+| Élément | Nom |
+|---|---|
+| Exchange (topic) | `irrigation.mesures.exchange` |
+| Clé de routage | `mesure.enregistree.v1` |
+| Queue | `irrigation.mesures.queue` |
+| Exchange des échecs | `irrigation.mesures.dlx` |
+| Dead-letter queue | `irrigation.mesures.dlq` |
+
+Message JSON `MesureEnregistree`, version 1 :
+
+```json
+{
+  "eventId": "b3c1...",
+  "version": 1,
+  "mesureId": 12,
+  "capteurId": 1,
+  "valeur": 27.5,
+  "unite": "%",
+  "dateMesure": "2026-12-29T21:36:47Z"
+}
+```
+
+- **Idempotence** : `eventId` est enregistré dans la table `evenement_traite`, dans la même
+  transaction que la décision. Un message reçu deux fois n'est traité qu'une fois.
+- **Retry puis DLQ** : 3 tentatives au total, puis le message part dans la DLQ.
+- **RabbitMQ arrêté** : la mesure est quand même enregistrée, mais son événement n'est pas envoyé.
+  `POST /api/parcelles/{id}/evaluer` permet de rattraper la décision.
+
+**Événement propre à la filière : À COMPLÉTER.**
 
 ## Décision par seuils avec hystérésis
 
