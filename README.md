@@ -7,7 +7,7 @@ Sujet 1. Application microservices Spring Boot / Spring Cloud et Angular.
 ## État d'avancement
 
 - [x] Étape 1 : Config Server, Eureka, service Capteurs
-- [ ] Étape 2 : service Irrigation, OpenFeign, seuils avec hystérésis
+- [x] Étape 2 : service Irrigation, OpenFeign, seuils avec hystérésis
 - [ ] Étape 3 : RabbitMQ (JSON versionné, idempotence, retry, DLQ)
 - [ ] Étape 4 : Resilience4j et scénario « Capteurs indisponible »
 - [ ] Étape 5 : Gateway et filtre personnalisé
@@ -22,10 +22,18 @@ Sujet 1. Application microservices Spring Boot / Spring Cloud et Angular.
 | config-server | 8888 | Distribue la configuration (dépôt `irrigation-config-repo`) |
 | eureka-server | 8761 | Annuaire des services |
 | capteurs-service | 8081 | Capteurs et mesures (base `capteurs_db`) |
+| irrigation-service | 8082 | Parcelles et arrosages (base `irrigation_db`) |
 
 ## Lancer en local
 
-Prérequis : JDK 17 ou plus, MySQL démarré. Les dossiers `irrigation` et
+Prérequis : JDK 17 ou plus et MySQL démarré, par exemple avec Docker :
+
+```powershell
+docker run -d --name mysql-irrigation -p 3306:3306 -e MYSQL_ROOT_PASSWORD=root -v mysql-irrigation-data:/var/lib/mysql mysql:8.4
+# les fois suivantes : docker start mysql-irrigation
+```
+
+ Les dossiers `irrigation` et
 `irrigation-config-repo` doivent être côte à côte.
 
 Un terminal PowerShell par service, dans cet ordre, en attendant « Started ... » à chaque fois :
@@ -44,6 +52,11 @@ cd eureka-server
 cd capteurs-service
 $env:CAPTEURS_DB_PASSWORD="votre-mot-de-passe-mysql"
 .\mvnw.cmd spring-boot:run
+
+# 4. irrigation-service
+cd irrigation-service
+$env:IRRIGATION_DB_PASSWORD="votre-mot-de-passe-mysql"
+.\mvnw.cmd spring-boot:run
 ```
 
 Au démarrage de config-server, des erreurs de connexion à Eureka sont normales :
@@ -55,7 +68,7 @@ Sans le profil `native`, config-server lit le dépôt GitHub indiqué dans son
 ## Vérifier
 
 - http://localhost:8888/capteurs-service/default : la configuration du service
-- http://localhost:8761 : CONFIG-SERVER et CAPTEURS-SERVICE sont « UP »
+- http://localhost:8761 : CONFIG-SERVER, CAPTEURS-SERVICE et IRRIGATION-SERVICE sont « UP »
 - `requetes.http` : exemples d'appels REST
 
 Tests : `.\mvnw.cmd test` dans chaque service (ni MySQL ni Eureka nécessaires).
@@ -69,3 +82,29 @@ Tests : `.\mvnw.cmd test` dans chaque service (ni MySQL ni Eureka nécessaires).
 | POST | `/api/capteurs/{id}/mesures` | Enregistrer une mesure |
 | GET | `/api/capteurs/{id}/mesures` | 50 dernières mesures |
 | GET | `/api/capteurs/{id}/mesures/derniere` | Dernière mesure |
+
+## API Irrigation
+
+| Méthode | URL | Rôle |
+|---|---|---|
+| GET, POST | `/api/parcelles` | Lister, créer |
+| GET, PUT, DELETE | `/api/parcelles/{id}` | Lire, modifier, supprimer |
+| GET | `/api/parcelles/{id}/mesure` | Dernière mesure, lue dans Capteurs |
+| POST | `/api/parcelles/{id}/evaluer` | Lire la mesure et décider |
+| GET | `/api/parcelles/{id}/actions` | Historique des arrosages |
+
+## Flux synchrone
+
+`irrigation-service` appelle `capteurs-service` avec OpenFeign, par son nom Eureka :
+`GET /api/capteurs/{id}/mesures/derniere`.
+
+## Décision par seuils avec hystérésis
+
+| Humidité | Arrosage arrêté | Arrosage en cours |
+|---|---|---|
+| < min | démarrage | on continue |
+| entre min et max | rien | on continue |
+| >= max | rien | arrêt |
+
+À l'arrêt : `duree` en secondes, `volumeEau` (litres) = débit x superficie x durée en minutes.
+Le débit se règle dans `irrigation-config-repo/irrigation-service.properties`.

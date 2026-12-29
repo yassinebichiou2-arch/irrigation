@@ -18,3 +18,15 @@ POST http://localhost:8081/api/capteurs/1/mesures
 Content-Type: application/json
 
 {"valeur": 130}
+
+### Creer une parcelle liee au capteur 1
+POST http://localhost:8082/api/parcelles
+Content-Type: application/json
+
+{"nom": "Parcelle Nord", "superficie": 100, "seuilHumiditeMin": 30, "seuilHumiditeMax": 60, "capteurId": 1}
+
+### Evaluer la parcelle 1 : appel OpenFeign vers Capteurs puis decision
+POST http://localhost:8082/api/parcelles/1/evaluer
+
+### Historique des arrosages
+GET http://localhost:8082/api/parcelles/1/actions
