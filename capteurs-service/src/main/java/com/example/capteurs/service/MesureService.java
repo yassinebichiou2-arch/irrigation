@@ -12,6 +12,7 @@ import com.example.capteurs.entity.Mesure;
 import com.example.capteurs.entity.TypeCapteur;
 import com.example.capteurs.exception.RegleMetierException;
 import com.example.capteurs.exception.RessourceIntrouvableException;
+import com.example.capteurs.messaging.MesurePublisher;
 import com.example.capteurs.repository.MesureRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -22,6 +23,7 @@ public class MesureService {
 
 	private final MesureRepository mesureRepository;
 	private final CapteurService capteurService;
+	private final MesurePublisher mesurePublisher;
 
 	public Mesure enregistrer(Long capteurId, MesureRequest request) {
 		Capteur capteur = capteurService.trouver(capteurId);
@@ -37,8 +39,9 @@ public class MesureService {
 		mesure.setValeur(request.valeur());
 		mesure.setUnite(humidite ? "%" : "°C");
 		mesure.setDateMesure(Instant.now());
-		// Etape 3 : publication de la mesure sur RabbitMQ ici
-		return mesureRepository.save(mesure);
+		Mesure enregistree = mesureRepository.save(mesure);
+		mesurePublisher.publier(enregistree);
+		return enregistree;
 	}
 
 	/** Les 50 dernieres mesures, la plus recente en premier. */
