@@ -1,5 +1,6 @@
 package com.example.irrigation;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -19,6 +20,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.example.irrigation.client.CapteursClient;
 import com.example.irrigation.client.MesureDto;
 import com.example.irrigation.dto.ParcelleRequest;
+import com.example.irrigation.messaging.MesureConsumer;
+import com.example.irrigation.messaging.MesureEnregistreeEvent;
 import com.example.irrigation.service.ParcelleService;
 
 @SpringBootTest
@@ -30,6 +33,9 @@ class IrrigationApplicationTests {
 
 	@Autowired
 	private ParcelleService parcelleService;
+
+	@Autowired
+	private MesureConsumer mesureConsumer;
 
 	/** Remplace le vrai service Capteurs pendant les tests. */
 	@MockitoBean
@@ -63,6 +69,28 @@ class IrrigationApplicationTests {
 				.andExpect(jsonPath("$.length()").value(1))
 				.andExpect(jsonPath("$[0].statut").value("TERMINEE"))
 				.andExpect(jsonPath("$[0].volumeEau").isNumber());
+	}
+
+	private MesureEnregistreeEvent evenement(String eventId, int version, Long capteurId, double valeur) {
+		return new MesureEnregistreeEvent(eventId, version, 1L, capteurId, valeur, "%", Instant.now());
+	}
+
+	@Test
+	void messageRecuDeuxFoisTraiteUneSeuleFois() throws Exception {
+		Long id = parcelleService.creer(new ParcelleRequest("Parcelle Est", 100.0, 30.0, 60.0, 77L)).getId();
+
+		mesureConsumer.recevoir(evenement("evt-1", 1, 77L, 25)); // demarrage
+		mesureConsumer.recevoir(evenement("evt-2", 1, 77L, 65)); // arret
+		mesureConsumer.recevoir(evenement("evt-1", 1, 77L, 25)); // doublon : ignore
+
+		mvc.perform(get("/api/parcelles/" + id + "/actions"))
+				.andExpect(jsonPath("$.length()").value(1))
+				.andExpect(jsonPath("$[0].statut").value("TERMINEE"));
+	}
+
+	@Test
+	void versionInconnueRejetee() {
+		assertThrows(IllegalArgumentException.class, () -> mesureConsumer.recevoir(evenement("evt-3", 99, 77L, 25)));
 	}
 
 	@Test
