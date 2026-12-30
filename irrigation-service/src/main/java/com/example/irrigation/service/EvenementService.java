@@ -25,6 +25,7 @@ public class EvenementService {
 	private final EvenementTraiteRepository evenementTraiteRepository;
 	private final ParcelleRepository parcelleRepository;
 	private final DecisionService decisionService;
+	private final DerniereMesureService derniereMesureService;
 
 	/** La trace du message et la decision sont enregistrees ensemble, ou pas du tout. */
 	@Transactional
@@ -35,6 +36,12 @@ public class EvenementService {
 		}
 		evenementTraiteRepository.saveAndFlush(new EvenementTraite(event.eventId(), Instant.now()));
 
+		boolean aJour = derniereMesureService.memoriser(event.capteurId(), event.valeur(), event.unite(),
+				event.dateMesure());
+		if (!aJour) {
+			log.info("Message {} plus ancien que la derniere mesure connue : ignore", event.eventId());
+			return;
+		}
 		if (!"%".equals(event.unite())) {
 			return; // seule l'humidite declenche l'arrosage
 		}

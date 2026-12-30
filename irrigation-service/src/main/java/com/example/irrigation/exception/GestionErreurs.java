@@ -38,10 +38,10 @@ public class GestionErreurs {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Aucune mesure disponible pour ce capteur");
 	}
 
-	/** Le service Capteurs est arrete, trop lent ou en erreur. */
-	@ExceptionHandler(FeignException.class)
-	ProblemDetail capteursIndisponible(FeignException e) {
-		return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "Service Capteurs indisponible");
+	/** Capteurs en panne et pas de mesure connue assez recente. */
+	@ExceptionHandler(MesureIndisponibleException.class)
+	ProblemDetail mesureIndisponible(MesureIndisponibleException e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
 	}
 
 }

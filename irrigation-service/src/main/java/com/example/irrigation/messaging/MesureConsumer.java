@@ -25,7 +25,8 @@ public class MesureConsumer {
 		if (event.version() != VERSION) {
 			throw new IllegalArgumentException("Version de message non geree : " + event.version());
 		}
-		if (event.eventId() == null || event.capteurId() == null || event.valeur() == null) {
+		if (event.eventId() == null || event.capteurId() == null || event.valeur() == null
+				|| event.unite() == null || event.dateMesure() == null) {
 			throw new IllegalArgumentException("Message incomplet : " + event);
 		}
 		evenementService.traiter(event);

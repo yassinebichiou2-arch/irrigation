@@ -13,9 +13,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.example.irrigation.client.MesureDto;
-import com.example.irrigation.dto.EvaluationResponse;
+import com.example.irrigation.dto.MesureLue;
 import com.example.irrigation.dto.ParcelleRequest;
+import com.example.irrigation.dto.ResultatEvaluation;
 import com.example.irrigation.entity.ActionIrrigation;
 import com.example.irrigation.entity.Parcelle;
 import com.example.irrigation.service.EvaluationService;
@@ -65,12 +65,12 @@ public class ParcelleController {
 	}
 
 	@GetMapping("/{id}/mesure")
-	public MesureDto derniereMesure(@PathVariable Long id) {
+	public MesureLue derniereMesure(@PathVariable Long id) {
 		return evaluationService.derniereMesure(id);
 	}
 
 	@PostMapping("/{id}/evaluer")
-	public EvaluationResponse evaluer(@PathVariable Long id) {
+	public ResultatEvaluation evaluer(@PathVariable Long id) {
 		return evaluationService.evaluer(id);
 	}
 

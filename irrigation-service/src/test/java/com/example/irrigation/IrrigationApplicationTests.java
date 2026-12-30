@@ -1,14 +1,21 @@
 package com.example.irrigation;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -22,7 +29,12 @@ import com.example.irrigation.client.MesureDto;
 import com.example.irrigation.dto.ParcelleRequest;
 import com.example.irrigation.messaging.MesureConsumer;
 import com.example.irrigation.messaging.MesureEnregistreeEvent;
+import com.example.irrigation.service.DerniereMesureService;
 import com.example.irrigation.service.ParcelleService;
+
+import feign.FeignException;
+import feign.Request;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -37,13 +49,32 @@ class IrrigationApplicationTests {
 	@Autowired
 	private MesureConsumer mesureConsumer;
 
+	@Autowired
+	private DerniereMesureService derniereMesureService;
+
+	@Autowired
+	private CircuitBreakerRegistry circuitBreakerRegistry;
+
 	/** Remplace le vrai service Capteurs pendant les tests. */
 	@MockitoBean
 	private CapteursClient capteursClient;
 
+	@BeforeEach
+	void refermerLeCircuit() {
+		circuitBreakerRegistry.circuitBreaker("capteurs").reset();
+	}
+
 	private String creerParcelle() {
-		Long id = parcelleService.creer(new ParcelleRequest("Parcelle Nord", 100.0, 30.0, 60.0, 1L)).getId();
+		return creerParcelle(1L);
+	}
+
+	private String creerParcelle(Long capteurId) {
+		Long id = parcelleService.creer(new ParcelleRequest("Parcelle Nord", 100.0, 30.0, 60.0, capteurId)).getId();
 		return "/api/parcelles/" + id;
+	}
+
+	private void capteursEnPanne(Long capteurId) {
+		when(capteursClient.derniereMesure(capteurId)).thenThrow(new IllegalStateException("panne simulee"));
 	}
 
 	private void evaluer(String parcelle, double valeur, String unite, int statutAttendu, String decision)
@@ -86,6 +117,45 @@ class IrrigationApplicationTests {
 		mvc.perform(get("/api/parcelles/" + id + "/actions"))
 				.andExpect(jsonPath("$.length()").value(1))
 				.andExpect(jsonPath("$[0].statut").value("TERMINEE"));
+	}
+
+	@Test
+	void panneDeCapteursUtiliseLaDerniereMesureEtOuvreLeCircuit() throws Exception {
+		String parcelle = creerParcelle(50L);
+		mesureConsumer.recevoir(evenement("evt-50", 1, 50L, 25)); // mesure memorisee, arrosage demarre
+		capteursEnPanne(50L);
+
+		mvc.perform(post(parcelle + "/evaluer")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.mesure.source").value("DERNIERE_CONNUE"))
+				.andExpect(jsonPath("$.mesure.valeur").value(25.0));
+		mvc.perform(get("/api/resilience")).andExpect(jsonPath("$.etat").value("OPEN"));
+
+		clearInvocations(capteursClient);
+		mvc.perform(post(parcelle + "/evaluer")).andExpect(status().isOk());
+		verify(capteursClient, never()).derniereMesure(50L); // circuit ouvert : plus aucun appel
+	}
+
+	@Test
+	void panneSansMesureConnueDonne503() throws Exception {
+		capteursEnPanne(51L);
+		mvc.perform(post(creerParcelle(51L) + "/evaluer")).andExpect(status().isServiceUnavailable());
+	}
+
+	@Test
+	void mesureTropAncienneRefusee() throws Exception {
+		derniereMesureService.memoriser(52L, 25.0, "%", Instant.now().minus(Duration.ofHours(1)));
+		capteursEnPanne(52L);
+		mvc.perform(post(creerParcelle(52L) + "/evaluer")).andExpect(status().isServiceUnavailable());
+	}
+
+	@Test
+	void capteurSansMesureResteUne404() throws Exception {
+		Request requete = Request.create(Request.HttpMethod.GET, "/", Map.of(), null, StandardCharsets.UTF_8, null);
+		when(capteursClient.derniereMesure(53L))
+				.thenThrow(new FeignException.NotFound("introuvable", requete, null, null));
+
+		mvc.perform(post(creerParcelle(53L) + "/evaluer")).andExpect(status().isNotFound());
+		mvc.perform(get("/api/resilience")).andExpect(jsonPath("$.etat").value("CLOSED"));
 	}
 
 	@Test
