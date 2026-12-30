@@ -11,7 +11,7 @@ Sujet 1. Application microservices Spring Boot / Spring Cloud et Angular.
 - [x] Étape 3 : RabbitMQ (JSON versionné, idempotence, retry, DLQ)
 - [x] Étape 4 : Resilience4j et scénario « Capteurs indisponible »
 - [x] Étape 5 : Gateway et filtre personnalisé
-- [ ] Étape 6 : front-end Angular
+- [x] Étape 6 : front-end Angular
 - [ ] Étape 7 : Dockerfiles et docker-compose
 - [ ] Étape 8 : Kubernetes, HPA et déploiement cloud
 
@@ -91,6 +91,25 @@ Le front-end n'appelle que la Gateway (http://localhost:8080). Les routes sont d
 
 Filtre personnalisé `JournalisationFilter` : ajoute l'en-tête `X-Correlation-Id` à la requête et à
 la réponse, et écrit dans les logs la méthode, le chemin, le statut et la durée.
+
+## Front-end Angular
+
+Dossier `front-end` (Angular 22). Il n'appelle que la Gateway : les URL commencent par `/api`,
+et `proxy.conf.json` les envoie vers http://localhost:8080 en développement.
+
+- Tableau de bord : dernières mesures (actualisées toutes les 5 s), arrosages, état du circuit breaker
+- Capteurs : gestion, envoi et historique des mesures
+- Parcelles : gestion, seuils et historique des arrosages
+
+Prérequis : Node.js 22.22.3 ou plus (22.x), ou 24.15 ou plus (24.x).
+
+```powershell
+cd front-end
+npm install
+npm start
+```
+
+Puis ouvrir http://localhost:4200. Tests : `npm test -- --watch=false`.
 
 ## API Capteurs
 
