@@ -10,7 +10,7 @@ Sujet 1. Application microservices Spring Boot / Spring Cloud et Angular.
 - [x] Étape 2 : service Irrigation, OpenFeign, seuils avec hystérésis
 - [x] Étape 3 : RabbitMQ (JSON versionné, idempotence, retry, DLQ)
 - [x] Étape 4 : Resilience4j et scénario « Capteurs indisponible »
-- [ ] Étape 5 : Gateway et filtre personnalisé
+- [x] Étape 5 : Gateway et filtre personnalisé
 - [ ] Étape 6 : front-end Angular
 - [ ] Étape 7 : Dockerfiles et docker-compose
 - [ ] Étape 8 : Kubernetes, HPA et déploiement cloud
@@ -23,6 +23,7 @@ Sujet 1. Application microservices Spring Boot / Spring Cloud et Angular.
 | eureka-server | 8761 | Annuaire des services |
 | capteurs-service | 8081 | Capteurs et mesures (base `capteurs_db`) |
 | irrigation-service | 8082 | Parcelles et arrosages (base `irrigation_db`) |
+| gateway-service | 8080 | Point d'entrée unique |
 
 ## Lancer en local
 
@@ -58,6 +59,10 @@ $env:CAPTEURS_DB_PASSWORD="votre-mot-de-passe-mysql"
 cd irrigation-service
 $env:IRRIGATION_DB_PASSWORD="votre-mot-de-passe-mysql"
 .\mvnw.cmd spring-boot:run
+
+# 5. gateway-service
+cd gateway-service
+.\mvnw.cmd spring-boot:run
 ```
 
 Au démarrage de config-server, des erreurs de connexion à Eureka sont normales :
@@ -69,10 +74,23 @@ Sans le profil `native`, config-server lit le dépôt GitHub indiqué dans son
 ## Vérifier
 
 - http://localhost:8888/capteurs-service/default : la configuration du service
-- http://localhost:8761 : CONFIG-SERVER, CAPTEURS-SERVICE et IRRIGATION-SERVICE sont « UP »
+- http://localhost:8761 : CONFIG-SERVER, CAPTEURS-SERVICE, IRRIGATION-SERVICE et GATEWAY-SERVICE sont « UP »
 - `requetes.http` : exemples d'appels REST
 
 Tests : `.\mvnw.cmd test` dans chaque service (ni MySQL ni Eureka nécessaires).
+
+## Gateway
+
+Le front-end n'appelle que la Gateway (http://localhost:8080). Les routes sont dans
+`irrigation-config-repo/gateway-service.properties`.
+
+| Chemin | Service |
+|---|---|
+| `/api/capteurs/**` | capteurs-service |
+| `/api/parcelles/**`, `/api/resilience/**` | irrigation-service |
+
+Filtre personnalisé `JournalisationFilter` : ajoute l'en-tête `X-Correlation-Id` à la requête et à
+la réponse, et écrit dans les logs la méthode, le chemin, le statut et la durée.
 
 ## API Capteurs
 
