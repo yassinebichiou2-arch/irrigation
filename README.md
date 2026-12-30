@@ -9,7 +9,7 @@ Sujet 1. Application microservices Spring Boot / Spring Cloud et Angular.
 - [x] Étape 1 : Config Server, Eureka, service Capteurs
 - [x] Étape 2 : service Irrigation, OpenFeign, seuils avec hystérésis
 - [x] Étape 3 : RabbitMQ (JSON versionné, idempotence, retry, DLQ)
-- [ ] Étape 4 : Resilience4j et scénario « Capteurs indisponible »
+- [x] Étape 4 : Resilience4j et scénario « Capteurs indisponible »
 - [ ] Étape 5 : Gateway et filtre personnalisé
 - [ ] Étape 6 : front-end Angular
 - [ ] Étape 7 : Dockerfiles et docker-compose
@@ -93,11 +93,34 @@ Tests : `.\mvnw.cmd test` dans chaque service (ni MySQL ni Eureka nécessaires).
 | GET | `/api/parcelles/{id}/mesure` | Dernière mesure, lue dans Capteurs |
 | POST | `/api/parcelles/{id}/evaluer` | Lire la mesure et décider |
 | GET | `/api/parcelles/{id}/actions` | Historique des arrosages |
+| GET | `/api/resilience` | État du circuit breaker |
 
 ## Flux synchrone
 
 `irrigation-service` appelle `capteurs-service` avec OpenFeign, par son nom Eureka :
 `GET /api/capteurs/{id}/mesures/derniere`.
+
+## Scénario de résilience : Capteurs indisponible
+
+Protection de l'appel OpenFeign (réglages dans `irrigation-config-repo/irrigation-service.properties`) :
+
+| Mécanisme | Réglage |
+|---|---|
+| Timeout (OpenFeign) | 2 s pour la connexion, 3 s pour la réponse |
+| Retry | 3 essais au maximum, 500 ms entre deux |
+| Circuit breaker | s'ouvre à 50 % d'échecs (3 appels au moins), pendant 20 s |
+| Fallback | dernière mesure connue, si elle a moins de 10 minutes |
+
+Démonstration :
+
+1. Envoyer une mesure, puis `POST /api/parcelles/1/evaluer` : `source` vaut `CAPTEURS`.
+2. Arrêter `capteurs-service`.
+3. Évaluer de nouveau : `source` vaut `DERNIERE_CONNUE`.
+4. `GET /api/resilience` : le circuit est `OPEN`, Irrigation n'appelle plus Capteurs.
+5. Relancer `capteurs-service` : après un essai réussi (`HALF_OPEN`), le circuit repasse à `CLOSED`.
+
+Si la dernière mesure est trop ancienne ou inconnue, l'API répond 503 et ne décide rien.
+La durée de validité se change avec la variable d'environnement `VALIDITE_MESURE`.
 
 ## Flux asynchrone
 
