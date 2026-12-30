@@ -1,0 +1,76 @@
+<div class="titre-page">
+  <h1>Tableau de bord</h1>
+  @if (miseAJour(); as date) {
+    <p class="discret">Mis à jour à {{ date | date: 'HH:mm:ss' }}, toutes les 5 secondes</p>
+  }
+</div>
+
+@if (erreur(); as message) {
+  <p class="alerte erreur" role="alert">{{ message }}</p>
+}
+
+@if (circuit(); as c) {
+  @if (c.etat === 'CLOSED') {
+    <p class="alerte ok">Service Capteurs disponible (circuit fermé)</p>
+  } @else {
+    <p class="alerte attention" role="status">
+      Service Capteurs indisponible (circuit {{ c.etat === 'OPEN' ? 'ouvert' : 'en essai de reprise' }}). Les décisions
+      utilisent la dernière mesure connue.
+    </p>
+  }
+}
+
+@if (parcelles(); as liste) {
+  <div class="cartes">
+    @for (e of liste; track e.parcelle.id) {
+      <article class="carte">
+        <div class="carte-tete">
+          <h2>{{ e.parcelle.nom }}</h2>
+          @if (e.derniereAction?.statut === 'EN_COURS') {
+            <span class="etiquette eau">Arrosage en cours</span>
+          } @else {
+            <span class="etiquette">Arrosage arrêté</span>
+          }
+        </div>
+
+        @if (e.mesure; as m) {
+          <p class="valeur">{{ m.valeur | number: '1.0-1' }} <small>{{ m.unite }}</small></p>
+          @if (m.unite === '%') {
+            <div class="jauge" role="img" [attr.aria-label]="'Humidité ' + m.valeur + ' %'">
+              <div
+                class="zone"
+                [style.left.%]="e.parcelle.seuilHumiditeMin"
+                [style.width.%]="e.parcelle.seuilHumiditeMax - e.parcelle.seuilHumiditeMin"
+              ></div>
+              <div class="repere" [style.left.%]="m.valeur"></div>
+            </div>
+          }
+          <p class="discret">
+            Démarre sous {{ e.parcelle.seuilHumiditeMin }} %, s'arrête à {{ e.parcelle.seuilHumiditeMax }} %
+          </p>
+          <p>
+            Mesure du {{ m.dateMesure | date: 'dd/MM à HH:mm:ss' }}
+            @if (m.source === 'DERNIERE_CONNUE') {
+              <span class="etiquette attention">Dernière connue</span>
+            }
+          </p>
+        } @else {
+          <p class="alerte attention">{{ e.erreurMesure }}</p>
+        }
+
+        @if (e.derniereAction; as a) {
+          <p class="discret">
+            Dernier arrosage : {{ a.dateDebut | date: 'dd/MM à HH:mm:ss' }}
+            @if (a.statut === 'TERMINEE') {
+              , {{ a.duree }} s, {{ a.volumeEau | number: '1.0-2' }} L
+            }
+          </p>
+        }
+      </article>
+    } @empty {
+      <p>Aucune parcelle. <a routerLink="/parcelles">Créer une parcelle</a></p>
+    }
+  </div>
+} @else if (!erreur()) {
+  <p>Chargement...</p>
+}

@@ -1,0 +1,85 @@
+<div class="titre-page"><h1>Capteurs</h1></div>
+
+@if (erreur(); as message) {
+  <p class="alerte erreur" role="alert">{{ message }}</p>
+}
+
+<form class="carte formulaire" [formGroup]="form" (ngSubmit)="enregistrer()">
+  <h2>{{ enEdition() ? 'Modifier le capteur ' + enEdition()!.id : 'Nouveau capteur' }}</h2>
+  <label>
+    Type
+    <select formControlName="type">
+      <option value="HUMIDITE">Humidité</option>
+      <option value="TEMPERATURE">Température</option>
+    </select>
+  </label>
+  <label>Localisation <input formControlName="localisation" /></label>
+  <label>
+    État
+    <select formControlName="etat">
+      <option value="ACTIF">Actif</option>
+      <option value="INACTIF">Inactif</option>
+      <option value="EN_PANNE">En panne</option>
+    </select>
+  </label>
+  <label>Installé le <input type="date" formControlName="dateInstallation" [max]="aujourdhui" /></label>
+  <div class="boutons">
+    <button type="submit" [disabled]="form.invalid">Enregistrer</button>
+    @if (enEdition()) {
+      <button type="button" class="secondaire" (click)="annuler()">Annuler</button>
+    }
+  </div>
+</form>
+
+@if (capteurs(); as liste) {
+  <div class="tableau">
+    <table>
+      <thead>
+        <tr><th>N°</th><th>Localisation</th><th>Type</th><th>État</th><th>Installé le</th><th>Actions</th></tr>
+      </thead>
+      <tbody>
+        @for (c of liste; track c.id) {
+          <tr [class.choisi]="selection()?.id === c.id">
+            <td>{{ c.id }}</td>
+            <td>{{ c.localisation }}</td>
+            <td>{{ types[c.type] }}</td>
+            <td><span class="etiquette" [class.ok]="c.etat === 'ACTIF'" [class.attention]="c.etat === 'EN_PANNE'">{{ etats[c.etat] }}</span></td>
+            <td>{{ c.dateInstallation | date: 'dd/MM/yyyy' }}</td>
+            <td class="boutons">
+              <button type="button" class="secondaire" (click)="voirMesures(c)">Mesures</button>
+              <button type="button" class="secondaire" (click)="modifier(c)">Modifier</button>
+              <button type="button" class="danger" (click)="supprimer(c)">Supprimer</button>
+            </td>
+          </tr>
+        } @empty {
+          <tr><td colspan="6">Aucun capteur. Créez le premier avec le formulaire.</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
+
+@if (selection(); as c) {
+  <section class="carte">
+    <h2>Mesures : {{ c.localisation }}</h2>
+    <form class="ligne" [formGroup]="formMesure" (ngSubmit)="envoyerMesure(c)">
+      <label>
+        Valeur ({{ c.type === 'HUMIDITE' ? '%' : '°C' }})
+        <input type="number" step="0.1" formControlName="valeur" />
+      </label>
+      <button type="submit" [disabled]="formMesure.invalid">Envoyer la mesure</button>
+    </form>
+    <div class="tableau">
+      <table>
+        <thead><tr><th>Date</th><th>Valeur</th></tr></thead>
+        <tbody>
+          @for (m of mesures(); track m.id) {
+            <tr><td>{{ m.dateMesure | date: 'dd/MM/yyyy HH:mm:ss' }}</td><td>{{ m.valeur | number: '1.0-1' }} {{ m.unite }}</td></tr>
+          } @empty {
+            <tr><td colspan="2">Aucune mesure.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+}

@@ -1,0 +1,82 @@
+<div class="titre-page"><h1>Parcelles</h1></div>
+
+@if (erreur(); as message) {
+  <p class="alerte erreur" role="alert">{{ message }}</p>
+}
+
+<form class="carte formulaire" [formGroup]="form" (ngSubmit)="enregistrer()">
+  <h2>{{ enEdition() ? 'Modifier la parcelle ' + enEdition()!.id : 'Nouvelle parcelle' }}</h2>
+  <label>Nom <input formControlName="nom" /></label>
+  <label>Superficie (m²) <input type="number" step="0.1" formControlName="superficie" /></label>
+  <label>Seuil min (%) <input type="number" formControlName="seuilHumiditeMin" /></label>
+  <label>Seuil max (%) <input type="number" formControlName="seuilHumiditeMax" /></label>
+  <label>
+    Capteur d'humidité
+    <select formControlName="capteurId">
+      <option [ngValue]="0" disabled>Choisir...</option>
+      @for (c of capteursHumidite(); track c.id) {
+        <option [ngValue]="c.id">{{ c.id }} - {{ c.localisation }}</option>
+      }
+    </select>
+  </label>
+  @if (form.hasError('seuils')) {
+    <p class="alerte attention">Le seuil min doit être inférieur au seuil max.</p>
+  }
+  <div class="boutons">
+    <button type="submit" [disabled]="form.invalid">Enregistrer</button>
+    @if (enEdition()) {
+      <button type="button" class="secondaire" (click)="annuler()">Annuler</button>
+    }
+  </div>
+</form>
+
+@if (parcelles(); as liste) {
+  <div class="tableau">
+    <table>
+      <thead>
+        <tr><th>N°</th><th>Nom</th><th>Superficie</th><th>Seuils</th><th>Capteur</th><th>Actions</th></tr>
+      </thead>
+      <tbody>
+        @for (p of liste; track p.id) {
+          <tr [class.choisi]="selection()?.id === p.id">
+            <td>{{ p.id }}</td>
+            <td>{{ p.nom }}</td>
+            <td>{{ p.superficie | number }} m²</td>
+            <td>{{ p.seuilHumiditeMin }} à {{ p.seuilHumiditeMax }} %</td>
+            <td>{{ nomCapteur(p.capteurId) }}</td>
+            <td class="boutons">
+              <button type="button" class="secondaire" (click)="voirHistorique(p)">Historique</button>
+              <button type="button" class="secondaire" (click)="modifier(p)">Modifier</button>
+              <button type="button" class="danger" (click)="supprimer(p)">Supprimer</button>
+            </td>
+          </tr>
+        } @empty {
+          <tr><td colspan="6">Aucune parcelle. Créez la première avec le formulaire.</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
+
+@if (selection(); as p) {
+  <section class="carte">
+    <h2>Historique des arrosages : {{ p.nom }}</h2>
+    <div class="tableau">
+      <table>
+        <thead><tr><th>Début</th><th>Statut</th><th>Durée</th><th>Volume d'eau</th></tr></thead>
+        <tbody>
+          @for (a of actions(); track a.id) {
+            <tr>
+              <td>{{ a.dateDebut | date: 'dd/MM/yyyy HH:mm:ss' }}</td>
+              <td><span class="etiquette" [class.eau]="a.statut === 'EN_COURS'">{{ a.statut === 'EN_COURS' ? 'En cours' : 'Terminé' }}</span></td>
+              <td>{{ a.duree === null ? '-' : a.duree + ' s' }}</td>
+              <td>{{ a.volumeEau === null ? '-' : (a.volumeEau | number: '1.0-2') + ' L' }}</td>
+            </tr>
+          } @empty {
+            <tr><td colspan="4">Aucun arrosage pour cette parcelle.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+}
